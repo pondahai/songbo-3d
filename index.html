@@ -19,6 +19,7 @@ body:not(.on) .g{display:none!important}
 #hint{left:50%;bottom:104px;transform:translateX(-50%);background:var(--glass);border:1px solid var(--line);border-radius:4px;padding:5px 16px;white-space:nowrap}
 #resume{position:fixed;left:50%;top:58%;transform:translateX(-50%);background:var(--glass);border:1px solid var(--amber);border-radius:4px;padding:8px 20px;pointer-events:none;text-align:center}
 #toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);background:var(--glass);padding:6px 18px;border-radius:4px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6;max-width:90vw;text-align:center}
+#note{left:50%;top:27%;transform:translateX(-50%);width:max-content;max-width:88vw;background:#0d2029f0;border:2px solid var(--amber);border-radius:6px;padding:16px 36px 18px;text-align:center;font-size:22px;line-height:1.5;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;z-index:2}#note.show{opacity:1;visibility:visible}#note b{font-size:28px;color:var(--amber)}#note p{margin:0}
 #foot{left:calc(18px + var(--sl));bottom:16px;font-size:14px;color:#dbe7eb;background:#0d2029a6;border-radius:4px;padding:2px 10px}
 #keys{position:fixed;left:24px;bottom:48px;background:#0d2029f0;border-radius:6px;padding:16px 20px;display:none;font-size:15px;pointer-events:none;z-index:5}.help #keys{display:block}
 dl.k{display:grid;grid-template-columns:auto 1fr;gap:3px 18px;margin:0}dl.k dt{font-weight:700;white-space:nowrap}dl.k dd{margin:0;color:var(--dim)}
@@ -55,6 +56,7 @@ h1{font-size:clamp(32px,5vw,54px);line-height:1.15;margin:0 0 14px;text-wrap:bal
 <div id="room" class="hud g"><div id="rn"></div><div id="re"></div><div id="rm"></div></div>
 <canvas id="map" class="g" width="640" height="360" data-only="walk"></canvas>
 <div id="dot" class="hud g" data-only="walk"></div><div id="hint" class="hud g" hidden></div><div id="resume" class="g" hidden>點一下畫面，把滑鼠固定在遊戲裡<br><small>按 Esc 可以放開滑鼠</small></div>
+<div id="note" class="hud g" data-only="walk" role="status"></div>
 <div id="foot" class="hud g" data-only="walk">H 操作說明</div>
 <nav id="rail" class="g" aria-label="樓層"></nav>
 <div id="modes" class="g" role="group" aria-label="瀏覽方式"><button data-m="walk">走進去</button><button data-m="floor">分層分戶</button><button data-m="all">整棟</button></div>
@@ -424,7 +426,7 @@ function ui(){$$('#modes button,#spots [data-m]').forEach(b=>{b.classList.toggle
  if(S.mode=='all'){$('#info').innerHTML=`<div class="ih"><b>松柏公辦都更新建大樓</b><span>地上 34 層、地下 5 層、屋突 3 層</span></div><dl class="kv"><dt>總戶數</dt><dd>332 戶</dd><dt>汽車位／機車位</dt><dd>277／295</dd><dt>基地面積</dt><dd>3,331 ㎡</dd><dt>總樓地板面積</dt><dd>41,904.77 ㎡</dd><dt>建物頂高程</dt><dd>122.50 m</dd></dl><p class="mut">點大樓任一層，或左側的樓層，就會打開那一層。</p><p class="mut">依 2025 年 10 月公開展覽版計劃書製作。</p>`}else unitCard();
  for(const[i,k]of[['oRoom','rooms'],['oPlan','plan'],['oX','xray'],['oAO','ao'],['oFast','fast']])$('#'+i).checked=S[k];$$('[data-only]').forEach(e=>e.hidden=!e.dataset.only.split(' ').includes(S.mode)||e.id=='map'&&!S.map);
  {const c=$('#card'),u=S.mode=='floor'&&S.hi>0?PL[PF[S.f]].units[S.hi]:null;c.hidden=!u||document.body.classList.contains('menu');if(u){const d=D.ui[F[S.f].id+'-'+u.n];c.innerHTML='';c.append(el('div','',`<b>${u.n}</b>　<span>${d?'產權 '+ping(d[4])+' 坪，主建物 '+ping(d[1])+' 坪':'量測淨面積 '+u.net.toFixed(1)+' ㎡'}</span>`));for(const[t,fn,k]of[[S.iso>=0?'顯示整層':'只看這戶',()=>{S.iso=S.iso>=0?-1:S.hi;fitFloor();ui()}],['詳細資料',()=>{tab('info');menu(true)}],['走進這戶',()=>{enter(S.f,S.hi);lock()},'pri']]){const b=el('button',k||'',t);b.onclick=fn;c.append(b)}}}
- $('#tbtn').innerHTML=TIMES[ti].n+'<small class="kb">T</small>';toolsUI();hud();labels(true);wake()}
+ $('#tbtn').innerHTML=TIMES[ti].n+'<small class="kb">T</small>';toolsUI();hud();notice();labels(true);wake()}
 /* 抬頭顯示 */
 const txt=(q,t)=>{const e=$(q);if(e.textContent!=t)e.textContent=t};
 let RM=null;
@@ -532,7 +534,7 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-pt0)/1000|
 let hudT=0;
 function tick(dt,force){let anim=false;for(const k in LF)if(stepLift(LF[k],dt))anim=true;let da=stepRO(dt);for(const o of DR.values())for(const e of[...o.sw,...o.sl])if(e.a!=e.t){e.a=e.t>e.a?Math.min(1,e.a+dt/.75):Math.max(0,e.a-dt/.75);da=true}
  let mv=false;if(S.mode=='walk')mv=stepWalk(dt);else{const k=1-Math.exp(-dt*7);let d=Math.abs(go.d-cam.d)/go.d;for(let i=0;i<3;i++){d+=Math.abs(go.t[i]-cam.t[i])/go.d;cam.t[i]+=(go.t[i]-cam.t[i])*k}cam.d+=(go.d-cam.d)*k;cam.yaw+=(go.yaw-cam.yaw)*k;cam.pit+=(go.pit-cam.pit)*k;mv=d>.0008||Math.abs(go.yaw-cam.yaw)+Math.abs(go.pit-cam.pit)>.001}
- S.busy=anim||da||mv;if(S.busy||dirty>0||force){dirty=Math.max(0,dirty-1);render(da||anim&&S.mode!='all');labels();if(S.mode=='walk'){minimap();}if((hudT+=dt)>.1){hudT=0;liftTick();if(S.mode=='walk')hud()}}}
+ S.busy=anim||da||mv;if(S.busy||dirty>0||force){dirty=Math.max(0,dirty-1);render(da||anim&&S.mode!='all');labels();if(S.mode=='walk'){minimap();}if((hudT+=dt)>.1){hudT=0;liftTick();if(S.mode=='walk'){hud();notice()}}}}
 new ResizeObserver(()=>{mk=-1;wake()}).observe(cv);
 /* ===== 啟動 ===== */
 (async()=>{try{const nx=()=>new Promise(r=>setTimeout(r));D.cnt={};let tris=0;for(let i=0;i<PL.length;i++){$('#go').textContent='建造中 '+Math.round(i/PL.length*100)+'%';await nx();const p=PL[i],m=parse(p);m.txt=textMesh(p.dec.filter(d=>d.length));tris+=m.tri*p.floors.length;MESH[i]=m;if(p.cars)for(const f in p.cars){D.cnt[f]=p.cars[f].length;const k=FIDX[f];if(k!=null)CARN[k]=textMesh(p.cars[f].map(([n,x,y,v])=>[''+n,x+(v?0:0),y,1.4,'f',v?[1,0]:[0,1],55,1,0]))}delete p.boxes;delete p.quads}
@@ -545,4 +547,10 @@ requestAnimationFrame(loop);
 
 const inQ=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
 const RZ=()=>{if(Math.abs(me.z)>60||me.y<2900)return'';for(const[n,P]of D.rear)if(inQ(P,me.x,me.y))return n;return'戶外'};
+/* 提示視窗：大門前（只在從街上走來時）與服務台前，走開就收起 */
+const NOTES={gate:['您好','歡迎參觀','請到櫃台登記付費'],desk:['您好','開個玩笑','歡迎自由參觀']};let note='',gateOn=true;
+function notice(){const w=S.mode=='walk'&&!me.car&&Math.abs(me.z-10)<60,a=(x0,x1,y0,y1)=>w&&me.x>x0&&me.x<x1&&me.y>y0&&me.y<y1;if(w&&me.y<-900)gateOn=true;
+ let n=note;if(n=='gate'&&!a(2350,3350,-800,40)||n=='desk'&&!a(2900,3275,170,520))n='';
+ if(a(2940,3262,200,490))n='desk';else if(!n&&gateOn&&a(2450,3250,-650,-231)){n='gate';gateOn=false}
+ if(n==note)return;note=n;const e=$('#note');if(n)e.innerHTML=NOTES[n].map((t,i)=>i?`<p>${t}</p>`:`<b>${t}</b>`).join('');e.classList.toggle('show',!!n)}
 </script></body></html>
