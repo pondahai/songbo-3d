@@ -730,4 +730,15 @@ function drvMap(){if(!CITY||me.z<-60)return false;const s=.034,W_=mm.width,H_=mm
  for(const r of CITY.rd)if(see(r.b))line(r.P,r.w,'#4d7486');mc.fillStyle='#1d3a48';for(const o of CITY.bd)if(see(o.b)){mc.beginPath();o.P.forEach((p,i)=>i?mc.lineTo(X(p[0]),Y(p[1])):mc.moveTo(X(p[0]),Y(p[1])));mc.fill()}
  for(const r of CITY.br)if(see(r.b))line(r.P,r.w,'#8fb3c2');mc.fillStyle='#ffc24a55';mc.strokeStyle='#ffc24a';mc.lineWidth=2;mc.beginPath();mc.rect(X(0),Y(290),570*10*s,300*10*s);mc.fill();mc.stroke();
  mc.save();mc.translate(W_/2,H_/2);mc.rotate(drv.h);mc.fillStyle='#ffc24a';mc.strokeStyle='#0d2029';mc.beginPath();mc.moveTo(0,-17);mc.lineTo(11,12);mc.lineTo(0,5);mc.lineTo(-11,12);mc.closePath();mc.fill();mc.stroke();mc.restore();return true}
+/* ===== 操作說明：分欄，放得進畫面 ===== */
+{const row=a=>`<dt>${a[0]}</dt><dd>${a[1]}</dd>`,grp=(c,h,L)=>`<div class="kg ${c}"><b>${h}</b><dl class="k">${L.map(row).join('')}</dl></div>`,n=el('div');n.id='kl';
+n.innerHTML=grp('kw','走路',[['WASD','走動，Shift 快跑，Space 跳'],['E、左鍵','開關門、叫電梯'],['電梯裡','滾輪選樓層，E 出發，或直接打樓層'],['X','這層的門一起打開／關上'],['PgUp / PgDn','上一層／下一層'],['N','這層的下一戶'],['C / B','開車／騎速克達']])
++grp('kr','開車與騎車',[['W / S','油門／煞車、倒車'],['A / D','左轉／右轉'],['Space','手煞車'],['滑鼠','看四周'],['E','下車'],['C / B','換成開車／速克達']])
++grp('','畫面',[['T','白天、黃昏、夜晚'],['F / L','手電筒／室內燈'],['V / O','分層分戶／整棟'],['P / M / G','示意家具／小地圖／畫質'],['Tab','選單'],['H','關閉這個說明']])
++grp('kw','地點',SPOTS.map((s,i)=>[(i+1)%10,s[0]]));$('#kl').replaceWith(n);
+document.head.append(el('style','',`#keys{bottom:52px;max-width:calc(100vw - 48px);max-height:calc(100vh - 66px);overflow:auto;pointer-events:auto;box-sizing:border-box}#kl{display:flex;gap:4px 34px;align-items:flex-start}.kg>b{display:block;color:var(--amber);margin-bottom:5px}.kr,.drv .kw{display:none}.drv .kr{display:block}#keys dl.k{gap:2px 14px;line-height:1.45}#keys dd{white-space:nowrap}
+@media(max-width:940px){#kl{flex-wrap:wrap}}@media(max-height:560px){#keys{padding:10px 14px;font-size:13px}#kl{gap:4px 22px}#keys dl.k{gap:0 10px;line-height:1.4}}
+#start{box-sizing:border-box}@media(max-height:700px){#start>div{padding:14px 0}#start h1{font-size:34px;margin-bottom:8px}#start p{margin-bottom:12px}#start dl{margin:14px 0 12px}#start small{line-height:1.4}}
+@media(max-height:560px) and (min-width:640px){#start{padding:0 4vw;background:#0a1a22e0}#start>div{max-width:940px;padding:8px 0}#start h1{font-size:25px;margin-bottom:4px}#start p{max-width:none;margin-bottom:8px;font-size:14px}#go{min-height:42px;padding:5px 30px}#start dl.k{grid-template-columns:auto 1fr auto 1fr;gap:2px 14px;font-size:13.5px;margin:10px 0 8px}#start small{max-width:none;font-size:11.5px;line-height:1.4}}
+@media(max-width:480px){#start{padding:0 18px}#start h1{font-size:28px}#start p{font-size:14.5px}#start dl{font-size:14px}#start small{font-size:11.5px;line-height:1.45}}`))}
 </script></body></html>
