@@ -68,7 +68,7 @@ h1{font-size:clamp(32px,5vw,54px);line-height:1.15;margin:0 0 14px;text-wrap:bal
 <div id="opts" class="pn" hidden><h2>切換</h2><div class="grid" id="tools"></div>
 <div data-only="all"><h2>整棟</h2><div class="sl"><div><label for="oSep">樓層拉開</label><span id="vSep">不展開</span></div><input type="range" id="oSep" min="0" max="600" step="20" value="0"></div><label class="op"><input type="checkbox" id="oX"><span>透視看電梯<small>大樓變半透明，看電梯車廂上下</small></span></label></div>
 <div data-only="floor"><h2>分層分戶</h2><div class="sl"><div><label for="oClip">牆面剖切高度</label><span id="vClip">2.1 m</span></div><input type="range" id="oClip" min="40" max="420" step="10" value="210"></div><label class="op"><input type="checkbox" id="oRoom"><span>顯示房間名稱<small>「只看這戶」時顯示</small></span></label><label class="op" hidden style="display:none"><input type="checkbox" id="oPlan"><span>疊上計劃書平面圖<small>紅線是原圖，用來核對位置</small></span></label></div>
-<h2>其他</h2><label class="op"><input type="checkbox" id="oFast"><span>電梯加速<small>方便展示，實際速度計劃書未載明</small></span></label><label class="op"><input type="checkbox" id="oCity"><span>周邊房屋與橋梁<small>跑不順時可以關掉</small></span></label><label class="op"><input type="checkbox" id="oAO"><span>細緻陰影<small>跑不順時可以關掉</small></span></label>
+<h2>其他</h2><label class="op"><input type="checkbox" id="oFast"><span>電梯加速<small>方便展示，實際速度計劃書未載明</small></span></label><label class="op"><input type="checkbox" id="oCity"><span>周邊房屋與橋梁<small>跑不順時可以關掉</small></span></label><label class="op"><input type="checkbox" id="oReal"><span>寫實光影<small>遠處也有影子、影子邊緣變柔、玻璃映出街景；跑不順時可以關掉</small></span></label><label class="op"><input type="checkbox" id="oAO"><span>細緻陰影<small>跑不順時可以關掉</small></span></label>
 <p class="mut">平面位置由計劃書 1/400 圖量得，不是施工圖。門高 2.1 m、窗台 1.0 m、樓板厚 15 cm、欄杆、店面入口門、材質顏色細節、燈光、周邊道路與樹木是假設值，家具與車輛是示意。</p><p class="mut">周邊道路、河道輪廓 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap 貢獻者</a>（ODbL）。周邊房屋是簡化的長方體，位置、方位與高度依內政部國土測繪中心三維建物模型，窗戶、顏色與屋頂加蓋是示意。橋寬參考臺北市橋梁資訊，橋面、引道高度參考街景估計，橋墩位置是推定。</p></div></div>
 <div id="keys" class="g"><dl class="k" id="kl"></dl></div><div id="toast" role="status"></div>
 <div id="start"><div><h1>走進松柏都更新大樓</h1><p>地上 34 層、地下 5 層，332 戶。隔牆、門窗、電梯與樓梯照 2025 年 10 月公開展覽版計劃書的平面圖重建，每一戶都走得進去。</p>
@@ -102,6 +102,7 @@ layout(location=0) in vec4 p;layout(location=1) in uvec4 m;layout(location=2) in
 layout(location=3) in vec4 i0;layout(location=4) in vec4 i1;layout(location=5) in vec4 i2;layout(location=6) in vec4 i3;layout(location=7) in vec4 i4;
 #endif
 uniform mat4 VP;uniform mat4 SVP;uniform float Y0;uniform float K;
+invariant gl_Position;
 out vec3 wp;out vec3 nn;out float lh;flat out uvec4 mm;flat out float id;
 void main(){
 #ifdef INST
@@ -117,19 +118,40 @@ in vec3 wp;in vec3 nn;in float lh;flat in uvec4 mm;flat in float id;out vec4 o;
 ${CUT}
 uniform vec3 pal[48];uniform vec3 eye;uniform vec3 sun;uniform sampler2DShadow SM;uniform mat4 SVP;uniform float indoor;uniform int hi;uniform float ghost;uniform float glassA;uniform float shOn;uniform float cap;uniform float fogD;uniform float site;
 uniform vec3 uA0,uA1,uS,uR,uFog,uDir;uniform float uB,uRB,uE,uGl,uTorch,uGY,uGD;
+
+#ifdef REAL
+#define FOGK .0006
+#else
+#define FOGK .0014
+#endif
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float grid(vec2 p,vec2 s,float w){vec2 q=p/s,f=fwidth(q)+1e-5,g=abs(fract(q-.5)-.5);vec2 l=1.-smoothstep(vec2(w)/s,vec2(w)/s+f,g);float fade=1.-smoothstep(.25,.6,max(f.x,f.y));return max(l.x,l.y)*fade;}
+#ifdef REAL
+uniform sampler2DShadow SF;uniform sampler2D SZ;uniform samplerCube uEnv;uniform mat4 FVP;uniform vec4 uSH;uniform vec3 uC0;uniform float uEO,uTM;
+/* uSH：近圖邊長、近圖深度範圍、遠圖邊長（公尺）、是否有近圖 */
+vec2 vg(int i,float n,float a){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996+a;return vec2(cos(t),sin(t))*r;}
+float farS(vec3 p,vec3 n,float a){float t=uSH.z/2048.;vec3 q=(FVP*vec4(p+n*t*1.6,1.)).xyz*.5+.5;vec2 e=abs(q.xy-.5)*2.;float k=smoothstep(.88,.99,max(e.x,e.y));if(k>=1.||q.z>1.)return 1.;float r=0.;for(int i=0;i<8;i++)r+=texture(SF,vec3(q.xy+vg(i,8.,a)*1.7/2048.,q.z-.0003));return mix(r/8.,1.,k);}
+float shadow(vec3 p,vec3 n){float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832;if(uSH.w<.5)return farS(p,n,a);
+ float t=uSH.x/2048.;vec3 q=(SVP*vec4(p+n*max(.04,t*1.5),1.)).xyz*.5+.5;vec2 e=abs(q.xy-.5)*2.;float k=smoothstep(.86,.98,max(e.x,e.y)),f=k>0.?farS(p,n,a):1.;if(k>=1.)return f;
+ float b=0.,c=0.;for(int i=0;i<8;i++){float z=texture(SZ,q.xy+vg(i,8.,a)*.45/uSH.x).r;if(z<q.z-.0004){b+=z;c+=1.;}}
+ if(c<.5)return mix(1.,f,k);if(c>7.5)return mix(0.,f,k);
+ float w=clamp((q.z-b/c)*uSH.y*.016,t*1.1,.45);q=(SVP*vec4(p+n*(max(.04,t*1.5)+w*.7),1.)).xyz*.5+.5;float r=0.;for(int i=0;i<14;i++)r+=texture(SM,vec3(q.xy+vg(i,14.,a)*w/uSH.x,q.z-.0003));return mix(r/14.,f,k);}
+vec3 envc(vec3 r,float l){vec3 d=wp-uC0;float b=dot(d,r),c=dot(d,d)-22500.;if(c<0.)r=d+r*(sqrt(b*b-c)-b);return pow(textureLod(uEnv,r,l).rgb,vec3(2.2));}
+float fres(float n,float f0){return f0+(1.-f0)*pow(1.-n,5.);}
+vec3 tone(vec3 c){vec3 x=c*.96,y=x*(2.51*x+.03)/(x*(2.43*x+.59)+.14);float l=dot(c,vec3(.2126,.7152,.0722))*.96;y=mix(y,c*.96*(2.51*l+.03)/(l*(2.43*l+.59)+.14),.55);y=mix(vec3(dot(y,vec3(.2126,.7152,.0722))),y,.93);return mix(y,c,uE*.85);}
+#else
 float shadow(vec3 p,vec3 n){if(shOn<.5)return 1.;vec4 s=SVP*vec4(p+n*.07,1.);vec3 q=s.xyz*.5+.5;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||q.z>1.)return 1.;float r=0.,t=1./2048.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)r+=texture(SM,vec3(q.xy+vec2(i,j)*t,q.z-.0006));return r/9.;}
+#endif
 vec3 fcol(uint u){return u==0u?vec3(.60,.56,.50):u==1u?vec3(.46,.36,.29):u==2u?vec3(.55,.52,.48):u==3u?vec3(.38,.27,.22):u==4u?vec3(.66,.62,.55):u==5u?vec3(.42,.42,.41):u==6u?vec3(.55,.42,.33):u==7u?vec3(.50,.52,.50):u==8u?vec3(.12,.24,.36):u==9u?vec3(.16,.30,.24):u==10u?vec3(.42,.43,.43):u==11u?vec3(.38,.20,.15):u==13u?vec3(.235,.40,.285):u==14u?vec3(.27,.43,.52):u==15u?vec3(.20,.19,.205):vec3(.36,.355,.34);}
 void main(){cut(lh,mm);
  if(site>1.5&&wp.y<.03&&wp.x>-10.&&wp.x<81.6&&wp.z>-53.&&wp.z<9.)discard;
- float lit=0.;
+ float lit=0.,wr=0.;
  vec3 N=normalize(nn);vec3 v=normalize(eye-wp);
  if(!gl_FrontFacing){if(cap>.5&&mm.x!=13u){o=vec4(.30,.32,.35,1.);return;}N=-N;}
  int m=int(mm.x);vec3 c=pal[m];float sp=0.,gloss=20.;
  vec2 uv=abs(N.y)>.5?wp.xz:abs(N.x)>.5?wp.zy:wp.xy;
- if(site>1.5){if(m==0){c=fcol(mm.y);if((mm.y==13u||mm.y==14u)&&abs(N.y)<.5){float a=dot(wp.xz,normalize(vec2(-N.z,N.x))),w=fwidth(a);c*=1.+.22*(1.-smoothstep(.08,.08+w,abs(fract(a/4.)-.5)*4.))-.10*step(.8,fract(wp.y*2.))*(1.-smoothstep(.1,.4,fwidth(wp.y)));}if(N.y>.5){c=mm.y<8u?mix(vec3(.30,.30,.29),c,.25)*(.85+.25*vn(uv*.35)):c;}else if(mm.z>0u){float a=dot(wp.xz,normalize(vec2(-N.z,N.x)));vec2 g=vec2(a/2.7,wp.y/(mm.w>0u?float(mm.w)*.02:3.2)),q=fract(g),fw=fwidth(g);float far=smoothstep(.25,.7,max(fw.x,fw.y));vec2 e=smoothstep(vec2(.18,.30)-fw,vec2(.18,.30)+fw,q)*(1.-smoothstep(vec2(.82,.80)-fw,vec2(.82,.80)+fw,q));float win=mix(e.x*e.y,.32,far)*step(g.y,float(mm.z));float rn=h21(floor(g)+float(mm.y)*7.);if(g.y<1.){win=mix(e.x*smoothstep(.0,.1,q.y)*step(q.y,.78),.4,far);c=mix(c,vec3(.33,.34,.35),win);}else c=mix(c,vec3(.10,.13,.16)+.06*rn,win*.85);c*=mix(1.-.18*smoothstep(.93,.99,q.y),1.,far);lit=win*mix(step(.58,rn),.4,far);}else if(mm.y<12u)c*=.92+.12*step(.5,fract(dot(uv,vec2(1.,0.))*2.5))*(1.-smoothstep(.2,.6,fwidth(uv.x)*2.5));}else c*=.92+.12*vn(uv*.22)+.05*vn(uv*1.3)*(1.-smoothstep(.2,.7,fwidth(uv.x)));if(m==41)sp=.35;}
+ if(site>1.5){if(m==0){c=fcol(mm.y);if((mm.y==13u||mm.y==14u)&&abs(N.y)<.5){float a=dot(wp.xz,normalize(vec2(-N.z,N.x))),w=fwidth(a);c*=1.+.22*(1.-smoothstep(.08,.08+w,abs(fract(a/4.)-.5)*4.))-.10*step(.8,fract(wp.y*2.))*(1.-smoothstep(.1,.4,fwidth(wp.y)));}if(N.y>.5){c=mm.y<8u?mix(vec3(.30,.30,.29),c,.25)*(.85+.25*vn(uv*.35)):c;}else if(mm.z>0u){float a=dot(wp.xz,normalize(vec2(-N.z,N.x)));vec2 g=vec2(a/2.7,wp.y/(mm.w>0u?float(mm.w)*.02:3.2)),q=fract(g),fw=fwidth(g);float far=smoothstep(.25,.7,max(fw.x,fw.y));vec2 e=smoothstep(vec2(.18,.30)-fw,vec2(.18,.30)+fw,q)*(1.-smoothstep(vec2(.82,.80)-fw,vec2(.82,.80)+fw,q));float win=mix(e.x*e.y,.32,far)*step(g.y,float(mm.z));float rn=h21(floor(g)+float(mm.y)*7.);if(g.y<1.){win=mix(e.x*smoothstep(.0,.1,q.y)*step(q.y,.78),.4,far);c=mix(c,vec3(.33,.34,.35),win);}else c=mix(c,vec3(.10,.13,.16)+.06*rn,win*.85);c*=mix(1.-.18*smoothstep(.93,.99,q.y),1.,far);lit=win*mix(step(.58,rn),.4,far);wr=g.y<1.?0.:win;}else if(mm.y<12u)c*=.92+.12*step(.5,fract(dot(uv,vec2(1.,0.))*2.5))*(1.-smoothstep(.2,.6,fwidth(uv.x)*2.5));}else c*=.92+.12*vn(uv*.22)+.05*vn(uv*1.3)*(1.-smoothstep(.2,.7,fwidth(uv.x)));if(m==41)sp=.35;}
  else if(m==1){float g=grid(uv,vec2(.24,.07),.004);vec2 k=floor(uv/vec2(.24,.07));c*=.88+.24*h21(k)*(1.-smoothstep(.05,.3,fwidth(uv.x)))+.0;c=mix(c,c*.62,g);sp=.12;}
  else if(m==2){c*=.96+.06*vn(uv*3.);c=mix(c,c*.84,grid(uv,vec2(1.2,.6),.004));}
  else if(m==4){vec2 q=uv/vec2(1.4,.14);float r=floor(q.y);q.x+=h21(vec2(r,3.))*1.;vec2 k=vec2(floor(q.x),r);c*=.86+.26*h21(k);c*=.95+.09*vn(vec2(uv.x*4.,uv.y*50.));vec2 f=fwidth(q),g=abs(fract(q-.5)-.5);float l=max((1.-smoothstep(.002,.002+f.x,g.x)),(1.-smoothstep(.012,.012+f.y,g.y)))*(1.-smoothstep(.2,.6,f.y));c=mix(c,c*.6,l);sp=.10;gloss=40.;}
@@ -155,19 +177,36 @@ void main(){cut(lh,mm);
  bool od=site>.5||m==1||m==2||m==3||(m>=16&&m<=20)||m==36||m==37;float ind=od?indoor*(1.-uE):indoor,eb=mix(uB,uRB,ind);
  vec3 room=vec3(.80,.78,.74)*(.74+.10*N.y+.10*abs(N.x)+.02*N.z);if(N.y<-.5)room=vec3(.86,.85,.82);
  vec3 L=mix(sky*.80,room*uR,ind)+uS*nl*s*mix(1.,.75,ind);
+#ifdef REAL
+ L+=(uS*.42*nl*s-sky*.27+vec3(.07,.055,.035)*uB*max(-N.y,0.))*(1.-ind)*(1.-uE);
+#endif
  if(uE>.01&&(ind<.05))L+=uE*vec3(.95,.62,.34)*.42*exp(-max(wp.y,0.)/4.2)*smoothstep(75.,25.,distance(wp.xz,vec2(28.5,0.)));
  if(uTorch>.5){float dl=distance(eye,wp);L+=vec3(1.,.96,.88)*smoothstep(.84,.975,dot(-v,uDir))*(.35+.65*abs(dot(N,v)))*(uTorch>1.5?1.7/(1.+dl*dl*.004):2.1/(1.+dl*dl*.035));}
  vec3 H=normalize(v+sun);float fr=pow(1.-max(dot(N,v),0.),4.);
  vec3 col=c*L+sp*pow(max(dot(N,H),0.),gloss)*s*vec3(1.,.95,.85)*uB+sp*fr*vec3(.5,.55,.6)*.6*eb;
  if(m==26||m==11){vec3 r=reflect(-v,N);col=mix(col,mix(vec3(.42,.42,.41),vec3(.85,.9,.95),smoothstep(-.4,.7,r.y))*eb,m==26?.55:.22);}
  if(m==43)col=c*mix(1.,1.25,uE);
+
+#ifdef REAL
+ float nv=max(dot(N,v),0.);
+ if(uEO>.5&&wr>0.){vec3 r=reflect(-v,N);r.y=abs(r.y);col=mix(col,envc(r,1.5),wr*fres(nv,.16));}
+ if(uEO>.5&&site>1.5&&m==40){vec2 q=wp.xz*.35;vec3 M=normalize(vec3((vn(q)-.5)*.10,1.,(vn(q+17.)-.5)*.10));vec3 r=reflect(-v,M);r.y=abs(r.y);col=mix(col,envc(r,1.5),fres(max(dot(M,v),0.),.05)*.45);}
+ if(uEO>.5&&m>=27&&m<=29){vec3 r=reflect(-v,N);col=mix(col,envc(r,2.5),fres(nv,.06));}
+#endif
  if(site>1.5)col+=lit*uE*vec3(1.,.72,.42)*.55;
  float a=1.;
  if(m==13){vec3 r=reflect(-v,N);vec3 env=mix(vec3(.30,.33,.36),vec3(.72,.83,.95),smoothstep(-.1,.75,r.y))*uB;col=mix(vec3(.16,.21,.26)*uB,env,.35+.5*fr)+pow(max(dot(N,H),0.),120.)*s*.8*uB;a=glassA+(1.-glassA)*fr*.6;
+#ifdef REAL
+  if(uEO>.5){vec2 h=floor(vec2(dot(wp.xz,vec2(1.,.73))/1.6,wp.y/3.3));vec3 M=normalize(N+vec3(h21(h)-.5,h21(h+9.)-.5,h21(h+23.)-.5)*.018);float F=fres(nv,.20);a=F+glassA*(1.-F);col=(envc(reflect(-v,M),.5)*F+vec3(.12,.16,.19)*uB*glassA*(1.-F))/a+pow(max(dot(M,H),0.),400.)*s*2.*uB;}
+#endif
   if(uGl>0.&&wp.y>uGY&&distance(eye,wp)>uGD){float fl=floor(wp.y/3.3),q=h21(vec2(float(mm.y)*3.7+fl*1.3,fl*7.1+floor(float(mm.y)*.5))),k=wp.y<8.?1.:step(.42,q);col=mix(col,mix(vec3(1.,.70,.38),vec3(.95,.90,.78),step(.8,q))*(.55+.4*fract(q*7.))*(.8+.2*h21(floor(uv*vec2(.8,1.)))),k*uGl);a=mix(a,.97,k*uGl);}}
  if(hi>=0&&(int(mm.y)==hi)&&N.y>.9&&lh<.03)col=mix(col,vec3(1.,.62,.18),.42);
  if(ghost>0.){float e=1.-abs(dot(N,v));o=vec4(mix(vec3(.55,.68,.80),vec3(.9),e*.3),ghost*(m==13?.4:1.));return;}
- float d=distance(eye,wp);col=mix(col,uFog,site>1.5?clamp(1.-exp(-max(d-120.,0.)*.0014),0.,.92):fogD>0.?clamp(1.-exp(-d*fogD),0.,.8):0.);
+ float d=distance(eye,wp);col=mix(col,uFog,site>1.5?clamp(1.-exp(-max(d-120.,0.)*FOGK),0.,.92):fogD>0.?clamp(1.-exp(-d*fogD),0.,.8):0.);
+
+#ifdef REAL
+ if(uTM>.5)col=tone(col);
+#endif
  o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),a);}`;
 const FZ=`${HD}
 in float lh;flat in uvec4 mm;in vec3 wp;in vec3 nn;flat in float id;out vec4 o;
@@ -203,7 +242,7 @@ const FT=`${HD}
 in vec2 uv;in float lh;flat in float un;out vec4 o;uniform sampler2D T;uniform float mode;uniform float clipH;uniform int iso;
 void main(){vec4 c=texture(T,uv);if(mode>.5){float k=1.-dot(c.rgb,vec3(.333));o=vec4(.75,.08,.05,smoothstep(.15,.6,k)*.85);o.rgb*=o.a;return;}if(lh>clipH)discard;if(iso>=0&&int(un)!=iso)discard;if(c.a<.02)discard;o=c;}`;
 function prog(v,f,def=''){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const h=gl.createShader(t);gl.shaderSource(h,s.replace('300 es','300 es\n'+def));gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i),k=a.name.replace('[0]','');u[k]=gl.getUniformLocation(p,a.name)}return{p,u}}
-const PM=prog(VS,FS),PMI=prog(VS,FS,'#define INST'),PZ=prog(VS,FZ),PZI=prog(VS,FZ,'#define INST'),PS=prog(VQ,FSKY),PA=prog(VQ,FAO),PC=prog(VQ,FC),PT=prog(VT,FT);
+const PV={},pmv=k=>PV[k]||(PV[k]=[prog(VS,FS,k?'#define REAL\n':''),prog(VS,FS,'#define INST\n'+(k?'#define REAL\n':''))]),PZ=prog(VS,FZ),PZI=prog(VS,FZ,'#define INST'),PS=prog(VQ,FSKY),PA=prog(VQ,FAO),PC=prog(VQ,FC),PT=prog(VT,FT);
 const hex=h=>[1,3,5].map(i=>Math.pow(parseInt(h.substr(i,2),16)/255,2.2));
 const COL={wall:'#ece8e0',tile:'#4a3d37',stone:'#d6d3cb',metal:'#5a4a3e',wood:'#b89770',bath:'#c9cfd1',conc:'#a9aaa8',floor:'#cbc4b8',white:'#f4f4f2',top:'#4c4a49',cab:'#d8c7ae',steel:'#aeb3b7',door:'#c39a6c',glass:'#7f9fb0',epoxy:'#8d979b',line:'#eeeeea',grass:'#6f9448',pave:'#c2bcb2',asph:'#55585b',balc:'#a89f94',roof:'#b3aea6',fabric:'#7f93a6',sofa:'#8b8f86',dark:'#4a4744',frame:'#4b4d50',entry:'#5d3f2e',mirror:'#c9d4da',carA:'#e6e8ea',carB:'#3b4a5e',carC:'#8c2f2b',tire:'#26272a',black:'#1f2226',red:'#b8241f',sign:'#2c3036',ceil:'#f3f1ec',kitchen:'#b9b4ab',leaf:'#5c8a3c',trunk:'#6f5640',screen:'#10141a',bed:'#eee9df',water:'#4f8fb5',yellow:'#e3b52c',copper:'#8a4f2c',lamp:'#ffe2ab',marble:'#3d3631',trav:'#c4ac8e',bronze:'#6b4c30',court:'#3f7a5a'};
 const PALV=new Float32Array(48*3);D.mats.forEach((m,i)=>PALV.set(hex(COL[m]),i*3));
@@ -312,6 +351,23 @@ function size(){const r=cv.getBoundingClientRect();dpr=Math.min(devicePixelRatio
  gl.bindFramebuffer(gl.FRAMEBUFFER,fb.r);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fb.c,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,fb.z,0);
  gl.bindFramebuffer(gl.FRAMEBUFFER,fb.a);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fb.ao,0);wake()}
 const SMS=2048,smT=tex(SMS,SMS,gl.DEPTH_COMPONENT24,gl.LINEAR),smF=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,smT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,smT,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+const mkSM=()=>{const t=tex(SMS,SMS,gl.DEPTH_COMPONENT24,gl.LINEAR),f=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,t,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);return{t,f}};
+const ES=512,C0=[28.5,14,16];let RL=null,FVP=new Float32Array(16),farKey='',envKey='',envP=false,SHX=[60,580];
+function realInit(){if(RL)return;const s=mkSM(),z=gl.createSampler(),e=gl.createTexture(),r=gl.createRenderbuffer(),f=gl.createFramebuffer();
+ for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.samplerParameteri(z,k,gl.NEAREST);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.samplerParameteri(z,k,gl.CLAMP_TO_EDGE);gl.samplerParameteri(z,gl.TEXTURE_COMPARE_MODE,gl.NONE);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_CUBE_MAP,e);gl.texStorage2D(gl.TEXTURE_CUBE_MAP,10,gl.RGBA8,ES,ES);gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);
+ gl.bindRenderbuffer(gl.RENDERBUFFER,r);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,ES,ES);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,r);RL={s,z,e,f}}
+/* 中心對齊陰影圖的格子，人走動時陰影邊緣才不會閃 */
+function snapC(c,r){const z=SUN,x=norm(cross([0,1,0],z)),y=cross(z,x),t=2*r/SMS,a=dot(c,x),b=dot(c,y),da=Math.round(a/t)*t-a,db=Math.round(b/t)*t-b;return c.map((v,i)=>v+x[i]*da+y[i]*db)}
+function farShadow(L,env){const wk=S.mode=='walk'&&!env,r=wk?190:430;let c=wk?W(Math.round(me.x/4000)*4000,Math.round(me.y/4000)*4000,0):[28,0,-12];const key=[c,r,TM().n,cityOn(),L.length].join();if(key==farKey)return;farKey=key;c=snapC(c,r);const d=r+260;FVP=mul(ortho(r,1,2*d),look([c[0]+SUN[0]*d,c[1]+SUN[1]*d,c[2]+SUN[2]*d],c));
+ gl.bindFramebuffer(gl.FRAMEBUFFER,RL.s.f);gl.viewport(0,0,SMS,SMS);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,2);gl.disable(gl.CULL_FACE);common(PZ);gl.uniform1i(PZ.u.kind,0);gl.uniformMatrix4fv(PZ.u.VP,false,FVP);drawList(PZ,L,'o');drawCity(PZ,1);gl.disable(gl.POLYGON_OFFSET_FILL)}
+function drawSky(V,E,plain){gl.disable(gl.DEPTH_TEST);gl.useProgram(PS.p);gl.bindVertexArray(eVA);gl.uniformMatrix4fv(PS.u.IVP,false,inv(V));gl.uniform3fv(PS.u.eye,E);gl.uniform3fv(PS.u.sun,SUN);{const t=TM();gl.uniform3fv(PS.u.k0,t.k0);gl.uniform3fv(PS.u.k1,t.k1);gl.uniform3fv(PS.u.kg,t.kg);gl.uniform3fv(PS.u.ks,t.ks);gl.uniform1f(PS.u.uE,t.e)}gl.uniform1f(PS.u.plain,plain);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST)}
+function envMap(L,PM,set){const key=TM().n+S.city;if(key==envKey)return;envKey=key;const v=VPm,e=EYE;envP=true;farShadow(L,1);
+ EYE=C0;const P=persp(Math.PI/2,1,.3,1500),D6=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],U6=[[0,-1,0],[0,-1,0],[0,0,1],[0,0,-1],[0,-1,0],[0,-1,0]];
+ for(let i=0;i<6;i++){VPm=mul(P,look(C0,C0.map((c,k)=>c+D6[i][k]),U6[i]));gl.bindFramebuffer(gl.FRAMEBUFFER,RL.f);gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_CUBE_MAP,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_CUBE_MAP_POSITIVE_X+i,RL.e,0);gl.viewport(0,0,ES,ES);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawSky(VPm,EYE,0);gl.disable(gl.CULL_FACE);
+  set(PM);const u=PM.u;gl.uniform1f(u.indoor,0);gl.uniform1f(u.uGl,0);gl.uniform1f(u.uTorch,0);gl.uniform1f(u.fogD,0);gl.uniform1f(u.uEO,0);gl.uniform1f(u.uTM,0);gl.uniform4f(u.uSH,60,580,860,0);drawCity(PM,0);drawCity(PM,1);drawList(PM,[{k:-1,y:0,f:254,g:'4'}],'o')}
+ gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_CUBE_MAP,RL.e);gl.generateMipmap(gl.TEXTURE_CUBE_MAP);gl.activeTexture(gl.TEXTURE0);VPm=v;EYE=e;envP=false}
+const realOn=()=>S.real&&S.mode!='floor'&&!(S.mode=='all'&&S.xray);
 const pkC=tex(1,1,gl.RGBA8,gl.NEAREST),pkZ=gl.createRenderbuffer(),pkF=gl.createFramebuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,pkZ);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,1,1);gl.bindFramebuffer(gl.FRAMEBUFFER,pkF);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,pkC,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,pkZ);
 const eVA=gl.createVertexArray();
 let SUN=norm([-.52,.66,.54]);
@@ -338,20 +394,21 @@ function camera(){let up_,e,t,fov=.72,n,f;if(S.mode=='walk'){{const a=w/h;fov=!i
 function inv(m){const a=[...m],o=new Float32Array(16),I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];for(let i=0;i<4;i++){let p=i;for(let r=i+1;r<4;r++)if(Math.abs(a[r*4+i])>Math.abs(a[p*4+i]))p=r;for(let k=0;k<4;k++){[a[i*4+k],a[p*4+k]]=[a[p*4+k],a[i*4+k]];[I[i*4+k],I[p*4+k]]=[I[p*4+k],I[i*4+k]]}const d=a[i*4+i]||1e-9;for(let k=0;k<4;k++){a[i*4+k]/=d;I[i*4+k]/=d}for(let r=0;r<4;r++)if(r!=i){const q=a[r*4+i];for(let k=0;k<4;k++){a[r*4+k]-=q*a[i*4+k];I[r*4+k]-=q*I[i*4+k]}}}o.set(I);return o}
 const clipM=()=>S.mode=='floor'?S.clip/100:1e6;
 function common(P){gl.useProgram(P.p);gl.uniform1f(P.u.clipH,clipM());gl.uniform1i(P.u.iso,S.mode=='floor'?S.iso:-1)}
-function shadows(L,anim){const all=S.mode=='all',wk=S.mode=='walk';let c,r;if(all){const lo=FY(0)/100,hiY=FY(N)/100;c=[28,S.sep?(lo+hiY)/2:55,-12];r=S.sep?(hiY-lo)/2+35:92}else if(wk){c=W(Math.round(me.x/400)*400,Math.round(me.y/400)*400,Math.round(me.z/300)*300);r=30}else{c=W(2850,1100,F[S.f].z);r=40}
- const key=[S.mode,S.f,S.iso,S.sep,S.clip,S.furn,TM().n,c,r].join();if(key==shKey&&!anim)return;shKey=key;const d=r+260;SVP=mul(ortho(r,1,2*d),look([c[0]+SUN[0]*d,c[1]+SUN[1]*d,c[2]+SUN[2]*d],c));
- gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.viewport(0,0,SMS,SMS);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,3);gl.disable(gl.CULL_FACE);
+function shadows(L,anim,real){const all=S.mode=='all',wk=S.mode=='walk';let c,r;if(all){const lo=FY(0)/100,hiY=FY(N)/100;c=[28,S.sep?(lo+hiY)/2:55,-12];r=S.sep?(hiY-lo)/2+35:92}else if(wk){c=W(Math.round(me.x/400)*400,Math.round(me.y/400)*400,Math.round(me.z/300)*300);r=30}else{c=W(2850,1100,F[S.f].z);r=40}
+ const key=[S.mode,S.f,S.iso,S.sep,S.clip,S.furn,TM().n,c,r,real].join();if(key==shKey&&!anim)return;shKey=key;if(real)c=snapC(c,r);const d=r+260;SHX=[2*r,2*d-1];SVP=mul(ortho(r,1,2*d),look([c[0]+SUN[0]*d,c[1]+SUN[1]*d,c[2]+SUN[2]*d],c));
+ gl.bindFramebuffer(gl.FRAMEBUFFER,smF);gl.viewport(0,0,SMS,SMS);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,3);gl.disable(gl.CULL_FACE);
  let LL=L;if(wk){const c0=floorAt(me.z);LL=L.filter(e=>e.f>=c0-2)}
  for(const P of[PZ,PZI]){common(P);gl.uniform1i(P.u.kind,0);gl.uniformMatrix4fv(P.u.VP,false,SVP);if(P==PZ){drawList(P,LL,'o');drawCity(P,1)}else{gl.uniform1f(P.u.Y0,FY(S.f)/100);drawDyn('o')}}gl.disable(gl.POLYGON_OFFSET_FILL)}
-function render(anim){SUN=norm(TM().d);size();camera();const L=scene();buildDyn(actF());const ghost=S.mode=='all'&&S.xray;if(!ghost)shadows(L,anim);
- gl.bindFramebuffer(gl.FRAMEBUFFER,fb.m);gl.viewport(0,0,w,h);gl.clearColor(.9,.92,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.disable(gl.DEPTH_TEST);gl.useProgram(PS.p);gl.bindVertexArray(eVA);gl.uniformMatrix4fv(PS.u.IVP,false,inv(VPm));gl.uniform3fv(PS.u.eye,EYE);gl.uniform3fv(PS.u.sun,SUN);{const t=TM();gl.uniform3fv(PS.u.k0,t.k0);gl.uniform3fv(PS.u.k1,t.k1);gl.uniform3fv(PS.u.kg,t.kg);gl.uniform3fv(PS.u.ks,t.ks);gl.uniform1f(PS.u.uE,t.e)}gl.uniform1f(PS.u.plain,S.mode=='floor'||ghost?1:0);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
+function render(anim){SUN=norm(TM().d);size();camera();const L=scene();buildDyn(actF());const ghost=S.mode=='all'&&S.xray,real=realOn(),[PM,PMI]=pmv(real?1:0);if(real)realInit();if(!ghost)shadows(L,anim,real);
  const wk=S.mode=='walk';
  const set=P=>{common(P);gl.uniformMatrix4fv(P.u.VP,false,VPm);gl.uniformMatrix4fv(P.u.SVP,false,SVP);gl.uniform3fv(P.u.pal,PALV);gl.uniform3fv(P.u.eye,EYE);gl.uniform3fv(P.u.sun,SUN);gl.uniform1f(P.u.indoor,wk?.72:S.mode=='floor'?.18:0);gl.uniform1i(P.u.hi,S.mode=='floor'&&S.iso<0?S.hi:-1);gl.uniform1f(P.u.ghost,0);gl.uniform1f(P.u.glassA,S.mode=='all'?.86:wk?.16:.30);gl.uniform1f(P.u.shOn,ghost?0:1);gl.uniform1f(P.u.cap,S.mode=='floor'?1:0);gl.uniform1f(P.u.fogD,S.mode=='all'?.0006:0);
-  {const t=TM(),on=S.lamp||S.mode=='floor',out=wk&&me.z<60&&(me.y<-430||me.x<-420||me.x>6000||me.y>3000);gl.uniform3fv(P.u.uA0,t.a0);gl.uniform3fv(P.u.uA1,t.a1);gl.uniform3fv(P.u.uS,t.s);gl.uniform3fv(P.u.uR,on?t.r:t.x);gl.uniform3fv(P.u.uFog,t.fog);gl.uniform1f(P.u.uB,t.b);gl.uniform1f(P.u.uRB,on?t.rb:t.xb);gl.uniform1f(P.u.uE,t.e);gl.uniform1f(P.u.uGl,S.lamp?t.g:0);gl.uniform1f(P.u.uGY,wk?(out?7.9:11.2):0);gl.uniform1f(P.u.uGD,wk&&!out?12:0);gl.uniform1f(P.u.uTorch,wk&&headOn()?2:wk&&S.torch?1:0);const c=Math.cos(me.pit);gl.uniform3f(P.u.uDir,Math.sin(me.yaw)*c,Math.sin(me.pit),-Math.cos(me.yaw)*c)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,smT);gl.uniform1i(P.u.SM,0)};
+  {const t=TM(),on=S.lamp||S.mode=='floor',out=wk&&me.z<60&&(me.y<-430||me.x<-420||me.x>6000||me.y>3000);gl.uniform3fv(P.u.uA0,t.a0);gl.uniform3fv(P.u.uA1,t.a1);gl.uniform3fv(P.u.uS,t.s);gl.uniform3fv(P.u.uR,on?t.r:t.x);gl.uniform3fv(P.u.uFog,t.fog);gl.uniform1f(P.u.uB,t.b);gl.uniform1f(P.u.uRB,on?t.rb:t.xb);gl.uniform1f(P.u.uE,t.e);gl.uniform1f(P.u.uGl,S.lamp?t.g:0);gl.uniform1f(P.u.uGY,wk?(out?7.9:11.2):0);gl.uniform1f(P.u.uGD,wk&&!out?12:0);gl.uniform1f(P.u.uTorch,wk&&headOn()?2:wk&&S.torch?1:0);const c=Math.cos(me.pit);gl.uniform3f(P.u.uDir,Math.sin(me.yaw)*c,Math.sin(me.pit),-Math.cos(me.yaw)*c)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,smT);gl.uniform1i(P.u.SM,0);
+  if(real){const all=S.mode=='all',o=all||me.z<60&&(me.y<-430||me.x<-420||me.x>6000||me.y>3000)||me.z>=ZTOP;gl.uniform1i(P.u.SF,5);gl.uniform1i(P.u.SZ,6);gl.uniform1i(P.u.uEnv,7);gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,RL.s.t);gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,smT);gl.bindSampler(6,RL.z);if(!envP){gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_CUBE_MAP,RL.e)}gl.activeTexture(gl.TEXTURE0);gl.uniformMatrix4fv(P.u.FVP,false,FVP);gl.uniform4f(P.u.uSH,SHX[0],SHX[1],all?860:380,1);gl.uniform3fv(P.u.uC0,C0);gl.uniform1f(P.u.uEO,o?1:0);gl.uniform1f(P.u.uTM,1);if(all)gl.uniform1f(P.u.fogD,.00025)}};
+ if(real){envMap(L,PM,set);farShadow(L)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fb.m);gl.viewport(0,0,w,h);gl.clearColor(.9,.92,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawSky(VPm,EYE,S.mode=='floor'||ghost?1:0);
  S.mode=='floor'?gl.disable(gl.CULL_FACE):gl.enable(gl.CULL_FACE);
  if(ghost){set(PMI);gl.uniform1f(PMI.u.Y0,0);drawDyn('o');gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);set(PM);gl.uniform1f(PM.u.ghost,.055);drawList(PM,L.filter(e=>e.k>=0),'o');gl.depthMask(true);gl.disable(gl.BLEND)}
- else{set(PM);drawCity(PM,0);drawCity(PM,1);drawList(PM,L,'o');set(PMI);gl.uniform1f(PMI.u.Y0,FY(S.f)/100);if(wk)gl.uniform1f(PMI.u.Y0,-1e3);drawDyn('o');if(drv){gl.uniform1f(PMI.u.uTorch,0);if(me.z>-60)gl.uniform1f(PMI.u.indoor,0);gl.uniform1f(PMI.u.shOn,0);gl.disable(gl.CULL_FACE);drawDyn('v')}
+ else{set(PM);drawCity(PM,0);if(real){gl.colorMask(false,false,false,false);common(PZ);gl.uniform1i(PZ.u.kind,0);gl.uniformMatrix4fv(PZ.u.VP,false,VPm);drawList(PZ,L,'o');drawCity(PZ,1);gl.colorMask(true,true,true,true);gl.depthFunc(gl.LEQUAL);set(PM)}drawCity(PM,1);drawList(PM,L,'o');gl.depthFunc(gl.LESS);set(PMI);gl.uniform1f(PMI.u.Y0,FY(S.f)/100);if(wk)gl.uniform1f(PMI.u.Y0,-1e3);drawDyn('o');if(drv){gl.uniform1f(PMI.u.uTorch,0);if(me.z>-60)gl.uniform1f(PMI.u.indoor,0);gl.uniform1f(PMI.u.shOn,0);gl.disable(gl.CULL_FACE);drawDyn('v')}
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.disable(gl.CULL_FACE);decals(L);gl.depthMask(false);set(PM);drawList(PM,L,'t');set(PMI);gl.uniform1f(PMI.u.Y0,wk?-1e3:FY(S.f)/100);drawDyn('t');gl.depthMask(true);gl.disable(gl.BLEND)}
  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fb.m);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fb.r);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
  gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.bindVertexArray(eVA);const ao=S.ao&&!ghost;
@@ -432,7 +489,7 @@ function enter(f,u,rm){const p=PL[PF[f]];S.f=f;if(u>0){const r=(rm&&p.units[u].r
 function tab(t){$$('#tabs button').forEach(b=>{const on=b.dataset.t==t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});for(const k of['spots','info','lifts','opts'])$('#'+k).hidden=k!=t;if(t=='lifts')liftUI();if(t=='spots')spotsUI()}
 function ui(){$$('#modes button,#spots [data-m]').forEach(b=>{b.classList.toggle('on',b.dataset.m==S.mode);b.setAttribute('aria-pressed',b.dataset.m==S.mode)});const cf=S.mode=='walk'?floorAt(me.z):S.mode=='floor'?S.f:-1;$$('#rail button,#spots .fg button').forEach(b=>{const on=+b.dataset.f==cf;b.classList.toggle('on',on);if(on&&(!b._v||S.rm!=S.mode)&&b.parentNode.id=='rail')b.scrollIntoView({block:'center'});b._v=on});S.rm=S.mode;
  if(S.mode=='all'){$('#info').innerHTML=`<div class="ih"><b>松柏公辦都更新建大樓</b><span>地上 34 層、地下 5 層、屋突 3 層</span></div><dl class="kv"><dt>總戶數</dt><dd>332 戶</dd><dt>汽車位／機車位</dt><dd>277／295</dd><dt>基地面積</dt><dd>3,331 ㎡</dd><dt>總樓地板面積</dt><dd>41,904.77 ㎡</dd><dt>建物頂高程</dt><dd>122.50 m</dd></dl><p class="mut">點大樓任一層，或左側的樓層，就會打開那一層。</p><p class="mut">依 2025 年 10 月公開展覽版計劃書製作。</p>`}else unitCard();
- for(const[i,k]of[['oRoom','rooms'],['oPlan','plan'],['oX','xray'],['oAO','ao'],['oCity','city'],['oFast','fast']])$('#'+i).checked=S[k];$$('[data-only]').forEach(e=>e.hidden=!e.dataset.only.split(' ').includes(S.mode)||e.id=='map'&&!S.map);
+ for(const[i,k]of[['oRoom','rooms'],['oPlan','plan'],['oX','xray'],['oAO','ao'],['oReal','real'],['oCity','city'],['oFast','fast']])$('#'+i).checked=S[k];$$('[data-only]').forEach(e=>e.hidden=!e.dataset.only.split(' ').includes(S.mode)||e.id=='map'&&!S.map);
  {const c=$('#card'),u=S.mode=='floor'&&S.hi>0?PL[PF[S.f]].units[S.hi]:null;c.hidden=!u||document.body.classList.contains('menu');if(u){const d=D.ui[F[S.f].id+'-'+u.n];c.innerHTML='';c.append(el('div','',`<b>${u.n}</b>　<span>${d?'產權 '+ping(d[4])+' 坪，主建物 '+ping(d[1])+' 坪':'量測淨面積 '+u.net.toFixed(1)+' ㎡'}</span>`));for(const[t,fn,k]of[[S.iso>=0?'顯示整層':'只看這戶',()=>{S.iso=S.iso>=0?-1:S.hi;fitFloor();ui()}],['詳細資料',()=>{tab('info');menu(true)}],['走進這戶',()=>{enter(S.f,S.hi);lock()},'pri']]){const b=el('button',k||'',t);b.onclick=fn;c.append(b)}}}
  $('#tbtn').innerHTML=TIMES[ti].n+'<small class="kb">T</small>';toolsUI();rideUI();hud();notice();labels(true);wake()}
 /* 抬頭顯示 */
@@ -463,21 +520,21 @@ function spotsUI(){const B=$('#spots');B.innerHTML='';const sec=(h,c)=>{B.append
 /* 指令 */
 function goMode(m){if(m==S.mode){if(m=='walk')lock();return}if(m=='walk'&&S.mode=='floor'){if(S.hi>0&&PL[PF[S.f]].units[S.hi].r){enter(S.f,S.hi);return}const f=S.f;setMode('walk');if(floorAt(me.z)!=f)goFloor(f);return}if(m=='floor'){S.f=S.mode=='walk'?floorAt(me.z):S.f;if(S.mode=='walk'){const us=PL[PF[S.f]].units;S.hi=us.findIndex(q=>q.r&&q.r.some(r=>inP(r[7],me.x,me.y)))}}setMode(m)}
 const setTime=i=>{ti=(i+3)%3;shKey='';ui();toast(S.mode=='floor'?TIMES[ti].n+'（分層分戶固定用白天光線）':TIMES[ti].n)};
-const QN=['低','中','高'];
-function quality(i){S.q=i;S.auto=i==1;Q=[.65,1,1.35][i];S.ao=i==2||i==1&&!isTouch();FPS.length=0;wake()}
+const QN=['低','中','高'];S.real=true;
+function quality(i){S.q=i;S.auto=i==1;Q=[.65,1,1.35][i];S.ao=S.real=i==2||i==1&&!isTouch();S.realU=false;FPS.length=0;wake()}
 function nextUnit(){const f=S.mode=='walk'?floorAt(me.z):S.f,us=PL[PF[f]].units;let i=S.mode=='walk'?us.findIndex(q=>q.r&&q.r.some(r=>inP(r[7],me.x,me.y))):S.hi;for(let k=0;k<us.length;k++){i=(i+1)%us.length;if(i<1)i=1;if(us[i]&&us[i].r)break}if(!us[i]||!us[i].r)return;if(S.mode=='walk'){enter(f,i);hudLift();toast(fname(f)+' '+us[i].n)}else selUnit(i)}
 function floorBy(d){const i=clamp((S.mode=='walk'?floorAt(me.z):S.f)+d,0,N-1);goFloor(i);toast(fname(i))}
 function cmd(c){const w=S.mode=='walk';
  if(c=='KeyE'&&w)drv?endDrive():use();else if(c=='KeyC')rideKey('car');else if(c=='KeyB')rideKey('moto');else if(c=='KeyT')setTime(ti+1);else if(c=='KeyF'){S.torch=!S.torch;ui();toast(S.torch?'手電筒開':'手電筒關')}else if(c=='KeyL'){S.lamp=!S.lamp;ui();toast(S.lamp?'室內燈開':'室內燈關')}
  else if(c=='KeyX'){const d=doors(w?floorAt(me.z):S.f),a=[...d.sw,...d.sl],o=a.some(e=>!e.t);if(S.mode=='all'||!a.length)return;a.forEach(e=>e.t=o?1:0);wake(60);toast((o?'打開':'關上')+'這層 '+a.length+' 道門')}
- else if(c=='KeyM'){S.map=!S.map;ui()}else if(c=='KeyG'){quality((S.q+1)%3);ui();toast('畫質：'+QN[S.q])}else if(c=='KeyP'){S.furn=!S.furn;shKey='';mk=-1;ui();toast(S.furn?'顯示示意家具與車輛':'不顯示家具')}
+ else if(c=='KeyR'){S.real=S.realU=!S.real;shKey='';ui();toast(S.mode=='floor'?'寫實光影'+(S.real?'開':'關')+'（分層分戶不套用）':'寫實光影'+(S.real?'開':'關'))}else if(c=='KeyM'){S.map=!S.map;ui()}else if(c=='KeyG'){quality((S.q+1)%3);ui();toast('畫質：'+QN[S.q])}else if(c=='KeyP'){S.furn=!S.furn;shKey='';mk=-1;ui();toast(S.furn?'顯示示意家具與車輛':'不顯示家具')}
  else if(c=='KeyO')goMode(S.mode=='all'?'walk':'all');else if(c=='KeyV')goMode(S.mode=='floor'?'walk':'floor');else if(c=='KeyH')document.body.classList.toggle('help');else if(c=='Tab')menu();
  else if(c=='KeyN')nextUnit();else if(c=='PageUp')floorBy(1);else if(c=='PageDown')floorBy(-1);
  else if(/^(Digit|Numpad)\d$/.test(c)&&S.mode!='floor'){const s=SPOTS[(+c.at(-1)+9)%10];menu(false);visit(s);lock()}}
-const TOOLS=[['時間','KeyT',()=>TIMES[ti].n],['室內燈','KeyL',()=>S.lamp?'開':'關'],['手電筒','KeyF',()=>S.torch?'開':'關'],['這層的門','KeyX',()=>'全開／全關'],['示意家具','KeyP',()=>S.furn?'顯示':'不顯示'],['小地圖','KeyM',()=>S.map?'顯示':'不顯示'],['畫質','KeyG',()=>QN[S.q]]];
+const TOOLS=[['時間','KeyT',()=>TIMES[ti].n],['室內燈','KeyL',()=>S.lamp?'開':'關'],['手電筒','KeyF',()=>S.torch?'開':'關'],['這層的門','KeyX',()=>'全開／全關'],['示意家具','KeyP',()=>S.furn?'顯示':'不顯示'],['小地圖','KeyM',()=>S.map?'顯示':'不顯示'],['寫實光影','KeyR',()=>S.real?'開':'關'],['畫質','KeyG',()=>QN[S.q]]];
 function toolsUI(){const B=$('#tools');if(!B.children.length){for(const[t,c]of TOOLS){const b=el('button');b.onclick=()=>cmd(c);B.append(b)}if(document.documentElement.requestFullscreen){const b=el('button','','全螢幕<br><small>開／關</small>');b.onclick=()=>{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();r&&r.catch(()=>{});menu(false)};B.append(b)}}
  TOOLS.forEach(([t,c,v],i)=>{const h=`${t}<small class="kb">　${c.slice(3)}</small><br><small>${v()}</small>`,b=B.children[i];if(b._h!=h){b.innerHTML=h;b._h=h}})}
-$('#kl').innerHTML=[['WASD','走動，Shift 快跑，Space 跳'],['E、左鍵','開關門、叫電梯'],['電梯裡','滾輪選樓層，E 出發，或直接打樓層'],['T','白天、黃昏、夜晚'],['F / L','手電筒／室內燈'],['X','這層的門一起打開／關上'],['PageUp / PageDown','上一層／下一層'],['N','這層的下一戶'],['C / B','開車／騎速克達，再按一次或按 E 下車'],['V / O','分層分戶／整棟，再按一次回來'],['P / M / G','示意家具／小地圖／畫質'],['Tab','選單：樓層、戶別、電梯、設定'],...SPOTS.map((s,i)=>[(i+1)%10,s[0]])].map(a=>`<dt>${a[0]}</dt><dd>${a[1]}</dd>`).join('');
+$('#kl').innerHTML=[['WASD','走動，Shift 快跑，Space 跳'],['E、左鍵','開關門、叫電梯'],['電梯裡','滾輪選樓層，E 出發，或直接打樓層'],['T','白天、黃昏、夜晚'],['F / L','手電筒／室內燈'],['X','這層的門一起打開／關上'],['PageUp / PageDown','上一層／下一層'],['N','這層的下一戶'],['C / B','開車／騎速克達，再按一次或按 E 下車'],['V / O','分層分戶／整棟，再按一次回來'],['R','寫實光影開／關'],['P / M / G','示意家具／小地圖／畫質'],['Tab','選單：樓層、戶別、電梯、設定'],...SPOTS.map((s,i)=>[(i+1)%10,s[0]])].map(a=>`<dt>${a[0]}</dt><dd>${a[1]}</dd>`).join('');
 /* 標籤 */
 let LB=[];const LBX=$('#labels');S.map=true;
 function labels(re){if(re){LBX.innerHTML='';LB=[];if(S.mode=='floor'){const p=PL[PF[S.f]];p.units.forEach((u,i)=>{if(!i||S.iso>=0&&S.iso!=i)return;const big=[...u.r].sort((a,b)=>b[1]-a[1])[0];if(S.iso<0){const e=el('div','lb u'+(S.hi==i?' on':''),`${u.n}<i>${u.net.toFixed(0)} ㎡</i>`);LB.push([e,W(big[5],big[6],F[S.f].z+20)]);LBX.append(e)}else if(S.rooms)for(const r of u.r){const e=el('div','lb r',`${r[0]}<i>${r[1].toFixed(1)} ㎡</i>`);LB.push([e,W(r[5],r[6],F[S.f].z+20)]);LBX.append(e)}})}}
@@ -531,15 +588,15 @@ addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(e.tar
 addEventListener('keyup',e=>{delete keys[e.code]});addEventListener('blur',idle);document.addEventListener('visibilitychange',()=>document.hidden&&idle());
 $$('#modes button').forEach(b=>b.onclick=()=>goMode(b.dataset.m));
 function start(){if(!ready||started)return;started=true;document.body.classList.add('on');stand(null,2850,-1700,0,.16)();ui();lock()}$('#go').onclick=start;
-{const T=()=>{if(!isTouch()){document.body.classList.add('touch');if(S.q==1)S.ao=false;if(ready)ui()}resume()};if(matchMedia('(pointer:coarse)').matches)T();addEventListener('touchstart',T,{passive:true})}
+{const T=()=>{if(!isTouch()){document.body.classList.add('touch');if(S.q==1){S.ao=false;if(!S.realU)S.real=false}if(ready)ui()}resume()};if(matchMedia('(pointer:coarse)').matches)T();addEventListener('touchstart',T,{passive:true})}
 {let as=0;addEventListener('resize',()=>{idle();const a=innerWidth/innerHeight;if(ready&&Math.abs(a-as)>.15){as=a;fitView()}wake(10)})}
 $$('#tabs button').forEach(b=>b.onclick=()=>{tab(b.dataset.t);if(b.dataset.t!='spots')ui()});
-for(const[i,k]of[['oRoom','rooms'],['oPlan','plan'],['oX','xray'],['oAO','ao'],['oCity','city'],['oFast','fast']])$('#'+i).onchange=e=>{S[k]=e.target.checked;shKey='';mk=-1;ui()};
+for(const[i,k]of[['oRoom','rooms'],['oPlan','plan'],['oX','xray'],['oAO','ao'],['oReal','real'],['oCity','city'],['oFast','fast']])$('#'+i).onchange=e=>{S[k]=e.target.checked;if(k=='real')S.realU=S.real;shKey='';farKey='';mk=-1;ui()};
 $('#oSep').oninput=e=>{S.sep=+e.target.value;$('#vSep').textContent=S.sep?(S.sep/100).toFixed(1)+' m':'不展開';go.t[1]=S.sep?56+(N-2*G0)*S.sep/200:56;go.d=(230+S.sep*.42)*cdist();wake(60)};
 $('#oClip').oninput=e=>{S.clip=+e.target.value;$('#vClip').textContent=(S.clip/100).toFixed(1)+' m';wake()};
 /* ===== 主迴圈 ===== */
 let pt0=0,slow=0,fr=0;const FPS=[];
-function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-pt0)/1000||.016);const raw=t-pt0;pt0=t;if(!ready||document.hidden)return;tick(dt);if(dirty>0||S.busy){if(raw<400){FPS.push(raw);if(FPS.length>40)FPS.shift();if(S.auto&&FPS.length==40&&++fr>40){const a=FPS.reduce((p,c)=>p+c)/40;if(a>48){fr=0;if(Q>.65)Q-=.18;else if(S.ao){S.ao=false;ui()}}}}}}
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-pt0)/1000||.016);const raw=t-pt0;pt0=t;if(!ready||document.hidden)return;tick(dt);if(dirty>0||S.busy){if(raw<400){FPS.push(raw);if(FPS.length>40)FPS.shift();if(S.auto&&FPS.length==40&&++fr>40){const a=FPS.reduce((p,c)=>p+c)/40;if(a>48){fr=0;if(S.real&&!S.realU){S.real=false;shKey='';ui();toast('畫面較慢，已關閉寫實光影（R 可再打開）')}else if(Q>.65)Q-=.18;else if(S.ao){S.ao=false;ui()}}}}}}
 let hudT=0;
 function tick(dt,force){let anim=false;for(const k in LF)if(stepLift(LF[k],dt))anim=true;let da=stepRO(dt);for(const o of DR.values())for(const e of[...o.sw,...o.sl])if(e.a!=e.t){e.a=e.t>e.a?Math.min(1,e.a+dt/.75):Math.max(0,e.a-dt/.75);da=true}
  let mv=false;if(S.mode=='walk')mv=drv?stepDrive(dt):stepWalk(dt);else{const k=1-Math.exp(-dt*7);let d=Math.abs(go.d-cam.d)/go.d;for(let i=0;i<3;i++){d+=Math.abs(go.t[i]-cam.t[i])/go.d;cam.t[i]+=(go.t[i]-cam.t[i])*k}cam.d+=(go.d-cam.d)*k;cam.yaw+=(go.yaw-cam.yaw)*k;cam.pit+=(go.pit-cam.pit)*k;mv=d>.0008||Math.abs(go.yaw-cam.yaw)+Math.abs(go.pit-cam.pit)>.001}
@@ -604,7 +661,7 @@ function buildCity(C){const hq=[],G=new Geo,q=v=>Math.round(v*4),seg=[],pts=(a,i
  const hg=new Map;for(const q of hq){const X=q.slice(0,4).map(p=>p[0]*10),Y=q.slice(0,4).map(p=>p[1]*10),o=[X,Y,q.slice(4).map(h=>h*10)];for(let i=Math.floor(Math.min(...X)/1000);i<=Math.floor(Math.max(...X)/1000);i++)for(let j=Math.floor(Math.min(...Y)/1000);j<=Math.floor(Math.max(...Y)/1000);j++){const k=i+','+j;hg.has(k)||hg.set(k,[]);hg.get(k).push(o)}}
  const bb=(P,w=0)=>{const X=P.map(p=>p[0]),Y=P.map(p=>p[1]);return[Math.min(...X)-w,Math.max(...X)+w,Math.min(...Y)-w,Math.max(...Y)+w]},ln=(P,w)=>({P,w,b:bb(P,w)});
  CITY={wt:C.g.filter(g=>g[0]=='water').map(g=>ln(pts(g,1),0)),rd:C.r.map(r=>ln(pts(r,2),r[1])),br:C.k.map(k=>{const P=[];for(let i=0;i<k[3].length;i+=3)P.push([k[3][i],k[3][i+1]]);return ln(P,k[0])}),bd:C.b.filter(b=>!b[3]).map(b=>ln(pts(b,4),0)),hg,va:upload(G),ng,ni:G.ni,grid,tri:G.ni/3}}
-const cityOn=()=>CITY&&S.city&&(S.mode=='walk'?me.z>-60:S.mode=='all'&&!S.sep&&!S.xray);
+const cityOn=()=>CITY&&S.city&&(envP||S.mode=='walk'?me.z>-60:S.mode=='all'&&!S.sep&&!S.xray);
 function drawCity(P,part){if(!cityOn())return;const u=P.u;gl.uniform1f(u.K,10);gl.uniform1f(u.Y0,-.02);if(u.site)gl.uniform1f(u.site,2);if(u.flr)gl.uniform1f(u.flr,254);gl.bindVertexArray(CITY.va);
  if(part)gl.drawElements(gl.TRIANGLES,CITY.ni-CITY.ng,gl.UNSIGNED_INT,CITY.ng*4);else{gl.depthFunc(gl.ALWAYS);gl.drawElements(gl.TRIANGLES,CITY.ng,gl.UNSIGNED_INT,0);gl.depthFunc(gl.LESS)}
  gl.uniform1f(u.K,0);if(u.site)gl.uniform1f(u.site,0)}
@@ -736,7 +793,7 @@ function drvMap(){if(!CITY||me.z<-60)return false;const s=.034,W_=mm.width,H_=mm
 {const row=a=>`<dt>${a[0]}</dt><dd>${a[1]}</dd>`,grp=(c,h,L)=>`<div class="kg ${c}"><b>${h}</b><dl class="k">${L.map(row).join('')}</dl></div>`,n=el('div');n.id='kl';
 n.innerHTML=grp('kw','走路',[['WASD','走動，Shift 快跑，Space 跳'],['E、左鍵','開關門、叫電梯'],['電梯裡','滾輪選樓層，E 出發，或直接打樓層'],['X','這層的門一起打開／關上'],['PgUp / PgDn','上一層／下一層'],['N','這層的下一戶'],['C / B','開車／騎速克達']])
 +grp('kr','開車與騎車',[['W / S','油門／煞車、倒車'],['A / D','左轉／右轉'],['Space','手煞車'],['滑鼠','看四周'],['E','下車'],['C / B','換成開車／速克達']])
-+grp('','畫面',[['T','白天、黃昏、夜晚'],['F / L','手電筒／室內燈'],['V / O','分層分戶／整棟'],['P / M / G','示意家具／小地圖／畫質'],['Tab','選單'],['H','關閉這個說明']])
++grp('','畫面',[['T','白天、黃昏、夜晚'],['F / L','手電筒／室內燈'],['V / O','分層分戶／整棟'],['R','寫實光影'],['P / M / G','示意家具／小地圖／畫質'],['Tab','選單'],['H','關閉這個說明']])
 +grp('kw','地點',SPOTS.map((s,i)=>[(i+1)%10,s[0]]));$('#kl').replaceWith(n);
 document.head.append(el('style','',`#keys{bottom:52px;max-width:calc(100vw - 48px);max-height:calc(100vh - 66px);overflow:auto;pointer-events:auto;box-sizing:border-box}#kl{display:flex;gap:4px 34px;align-items:flex-start}.kg>b{display:block;color:var(--amber);margin-bottom:5px}.kr,.drv .kw{display:none}.drv .kr{display:block}#keys dl.k{gap:2px 14px;line-height:1.45}#keys dd{white-space:nowrap}
 @media(max-width:940px){#kl{flex-wrap:wrap}}@media(max-height:560px){#keys{padding:10px 14px;font-size:13px}#kl{gap:4px 22px}#keys dl.k{gap:0 10px;line-height:1.4}}
